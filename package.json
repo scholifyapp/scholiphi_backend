@@ -1,0 +1,46 @@
+{
+    "name": "scholiphi_backend",
+    "version": "1.0.0",
+    "description": "",
+    "main": "index.js",
+    "scripts": {
+        "dev": "nodemon --exec ts-node src/index.ts -q",
+        "build": "tsc",
+        "start": "node dist/index.js",
+        "db:generate": "drizzle-kit generate --config src/db/drizzle.config.ts",
+        "db:migrate": "drizzle-kit migrate --config src/db/drizzle.config.ts",
+        "db:studio": "drizzle-kit studio --config src/db/drizzle.config.ts",
+        "format": "prettier --write \"src/**/*.{js,ts,json,md}\"",
+        "lint": "eslint \"src/**/*.{js,ts}\"",
+        "type-check": "tsc --noEmit"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "packageManager": "pnpm@10.14.0",
+    "devDependencies": {
+        "@eslint/js": "^9.38.0",
+        "@types/cors": "^2.8.19",
+        "@types/express": "^5.0.5",
+        "@types/helmet": "^4.0.0",
+        "@types/morgan": "^1.9.10",
+        "@types/node": "^24.9.2",
+        "@types/pg": "^8.15.6",
+        "drizzle-kit": "^0.31.6",
+        "eslint": "^9.38.0",
+        "globals": "^16.4.0",
+        "jiti": "^2.6.1",
+        "nodemon": "^3.1.10",
+        "prettier": "^3.6.2",
+        "typescript": "^5.9.3",
+        "typescript-eslint": "^8.46.2"
+    },
+    "dependencies": {
+        "bullmq": "^5.63.0",
+        "dotenv": "^17.2.3",
+        "drizzle-orm": "^0.44.7",
+        "ioredis": "^5.8.2",
+        "pg": "^8.16.3",
+        "redis": "^5.9.0"
+    }
+}

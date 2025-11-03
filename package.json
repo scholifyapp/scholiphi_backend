@@ -9,6 +9,7 @@
         "start": "node dist/index.js",
         "db:generate": "drizzle-kit generate --config src/db/drizzle.config.ts",
         "db:migrate": "drizzle-kit migrate --config src/db/drizzle.config.ts",
+        "db:migrate:docker": "docker compose exec backend pnpm db:migrate",
         "db:studio": "drizzle-kit studio --config src/db/drizzle.config.ts",
         "format": "prettier --write \"src/**/*.{js,ts,json,md}\"",
         "lint": "eslint \"src/**/*.{js,ts}\"",
@@ -18,11 +19,30 @@
     "author": "",
     "license": "ISC",
     "packageManager": "pnpm@10.14.0",
+    "dependencies": {
+        "bcryptjs": "^2.4.3",
+        "bullmq": "^5.63.0",
+        "cookie-parser": "^1.4.6",
+        "cors": "^2.8.5",
+        "dotenv": "^17.2.3",
+        "drizzle-orm": "^0.44.7",
+        "express": "^4.21.2",
+        "ioredis": "^5.8.2",
+        "jsonwebtoken": "^9.0.2",
+        "morgan": "^1.10.0",
+        "pg": "^8.16.3",
+        "redis": "^5.9.0",
+        "resend": "^4.0.0",
+        "zod": "^3.24.1"
+    },
     "devDependencies": {
         "@eslint/js": "^9.38.0",
+        "@types/bcryptjs": "^2.4.6",
+        "@types/cookie-parser": "^1.4.7",
         "@types/cors": "^2.8.19",
         "@types/express": "^5.0.5",
         "@types/helmet": "^4.0.0",
+        "@types/jsonwebtoken": "^9.0.7",
         "@types/morgan": "^1.9.10",
         "@types/node": "^24.9.2",
         "@types/pg": "^8.15.6",
@@ -32,15 +52,8 @@
         "jiti": "^2.6.1",
         "nodemon": "^3.1.10",
         "prettier": "^3.6.2",
+        "ts-node": "^10.9.2",
         "typescript": "^5.9.3",
         "typescript-eslint": "^8.46.2"
-    },
-    "dependencies": {
-        "bullmq": "^5.63.0",
-        "dotenv": "^17.2.3",
-        "drizzle-orm": "^0.44.7",
-        "ioredis": "^5.8.2",
-        "pg": "^8.16.3",
-        "redis": "^5.9.0"
     }
 }

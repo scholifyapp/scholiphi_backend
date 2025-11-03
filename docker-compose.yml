@@ -1,0 +1,136 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: scholiphi_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-scholiphi}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - scholiphi_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: scholiphi_redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+      - ./redis-init.sh:/usr/local/bin/redis-init.sh:ro
+    entrypoint: ["/bin/sh", "/usr/local/bin/redis-init.sh"]
+    environment:
+      REDIS_USERNAME: ${REDIS_USERNAME:-}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    healthcheck:
+      test: >
+        sh -c "if [ -n \"$${REDIS_USERNAME}\" ] && [ -n \"$${REDIS_PASSWORD}\" ]; then
+          redis-cli --user \"$${REDIS_USERNAME}\" --pass \"$${REDIS_PASSWORD}\" ping
+        elif [ -n \"$${REDIS_PASSWORD}\" ]; then
+          redis-cli -a \"$${REDIS_PASSWORD}\" ping
+        else
+          redis-cli ping
+        fi"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - scholiphi_network
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    container_name: scholiphi_backend
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        cd /app
+        echo "Installing packages..."
+        (pnpm install --prefer-offline 2>/dev/null || pnpm install || true)
+        if [ ! -e node_modules/cookie-parser ] || [ ! -e node_modules/express ]; then
+          echo "Packages missing, reinstalling..."
+          rm -rf node_modules
+          pnpm install
+        fi
+        echo "Packages installed successfully!"
+        echo "Waiting for PostgreSQL to be ready..."
+        until pg_isready -h "$${POSTGRES_HOST}" -p "$${POSTGRES_PORT}" -U "$${POSTGRES_USER}" > /dev/null 2>&1; do
+          echo "PostgreSQL is unavailable - sleeping"
+          sleep 1
+        done
+        echo "PostgreSQL is ready!"
+        echo "Running database migrations..."
+        pnpm db:migrate || echo "Migration failed or already up to date"
+        echo "Migrations completed!"
+        echo "Starting development server..."
+        exec pnpm dev
+    environment:
+      PORT: ${PORT:-8080}
+      # DATABASE_URL - set directly, or it will be auto-constructed from POSTGRES_* vars in code
+      # Format: postgresql://user:password@host:port/database
+      DATABASE_URL: ${DATABASE_URL:-}
+      # PostgreSQL configuration (used to construct DATABASE_URL if not set directly)
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-scholiphi}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      # Redis configuration
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_USERNAME: ${REDIS_USERNAME:-}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_DB: ${REDIS_DB:-}
+      REDIS_TLS: ${REDIS_TLS:-false}
+      # JWT Configuration
+      JWT_SECRET: ${JWT_SECRET:-your-secret-key-change-in-production}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      # Resend Email Configuration (RESEND_API_KEY is required - set in .env or override)
+      RESEND_API_KEY: ${RESEND_API_KEY:-dummy-key-for-development-change-me}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-onboarding@resend.dev}
+      # Frontend URL
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      # Mount source code for hot reload
+      - .:/app
+      - /app/node_modules
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - scholiphi_network
+    # Enable Docker watch for hot reload (requires Docker Desktop with watch enabled)
+    develop:
+      watch:
+        - action: sync
+          path: ./src
+          target: /app/src
+        - action: sync
+          path: ./package.json
+          target: /app/package.json
+        - action: rebuild
+          path: ./package.json
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  scholiphi_network:
+    driver: bridge
+

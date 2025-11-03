@@ -1,5 +1,5 @@
 import { consoleLog } from "../utils/consoleLog";
-import { enqueueExampleJob, startExampleWorker } from "./example.queue";
+import { startEmailWorker } from "./email.queue";
 
 let hasInitialized = false;
 
@@ -8,7 +8,7 @@ export const bootBullMq = () => {
     return;
   }
 
-  const { worker } = startExampleWorker();
+  const { worker } = startEmailWorker();
 
   worker.once("ready", () => {
     consoleLog(`BullMQ worker ready for queue ${worker.name}`, "info");
@@ -16,9 +16,5 @@ export const bootBullMq = () => {
 
   hasInitialized = true;
   consoleLog("BullMQ queues initialized", "info");
-};
-
-export const exampleJobs = {
-  enqueue: enqueueExampleJob,
 };
 

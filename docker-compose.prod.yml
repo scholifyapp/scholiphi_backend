@@ -1,0 +1,121 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: scholiphi_postgres_prod
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-scholiphi}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - scholiphi_network_prod
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: scholiphi_redis_prod
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data_prod:/data
+      - ./redis-init.sh:/usr/local/bin/redis-init.sh:ro
+    entrypoint: ["/bin/sh", "/usr/local/bin/redis-init.sh"]
+    environment:
+      REDIS_USERNAME: ${REDIS_USERNAME:-}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    healthcheck:
+      test: >
+        sh -c "if [ -n \"$${REDIS_USERNAME}\" ] && [ -n \"$${REDIS_PASSWORD}\" ]; then
+          redis-cli --user \"$${REDIS_USERNAME}\" --pass \"$${REDIS_PASSWORD}\" ping
+        elif [ -n \"$${REDIS_PASSWORD}\" ]; then
+          redis-cli -a \"$${REDIS_PASSWORD}\" ping
+        else
+          redis-cli ping
+        fi"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - scholiphi_network_prod
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: scholiphi_backend_prod
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        cd /app
+        echo "Waiting for PostgreSQL to be ready..."
+        until pg_isready -h "$${POSTGRES_HOST}" -p "$${POSTGRES_PORT}" -U "$${POSTGRES_USER}" > /dev/null 2>&1; do
+          echo "PostgreSQL is unavailable - sleeping"
+          sleep 1
+        done
+        echo "PostgreSQL is ready!"
+        echo "Running database migrations..."
+        if pnpm db:migrate; then
+          echo "Migrations completed successfully!"
+        else
+          echo "Migration failed or already up to date (check logs above for details)"
+        fi
+        echo "Starting production server..."
+        exec pnpm start
+    environment:
+      PORT: ${PORT:-8080}
+      # DATABASE_URL - set directly, or it will be auto-constructed from POSTGRES_* vars in code
+      # Format: postgresql://user:password@host:port/database
+      DATABASE_URL: ${DATABASE_URL:-}
+      # PostgreSQL configuration (used to construct DATABASE_URL if not set directly)
+      POSTGRES_HOST: ${POSTGRES_HOST:-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-scholiphi}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      # Redis configuration
+      REDIS_HOST: ${REDIS_HOST:-redis}
+      REDIS_PORT: ${REDIS_PORT:-6379}
+      REDIS_USERNAME: ${REDIS_USERNAME:-}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDIS_DB: ${REDIS_DB:-}
+      REDIS_TLS: ${REDIS_TLS:-false}
+      # JWT Configuration (REQUIRED - must be set via .env or environment)
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      # Resend Email Configuration (REQUIRED - must be set via .env or environment)
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-onboarding@resend.dev}
+      # Frontend URL
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+    ports:
+      - "${PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - scholiphi_network_prod
+    restart: unless-stopped
+
+volumes:
+  postgres_data_prod:
+  redis_data_prod:
+
+networks:
+  scholiphi_network_prod:
+    driver: bridge
+

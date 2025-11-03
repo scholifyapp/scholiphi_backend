@@ -8,6 +8,7 @@ import {
   REDIS_USERNAME,
   REDIS_USE_TLS,
 } from "../envVars";
+import { consoleLog } from "../utils/consoleLog";
 
 export const bullMqConnection: RedisOptions = {
   host: REDIS_HOST,
@@ -17,5 +18,12 @@ export const bullMqConnection: RedisOptions = {
   db: REDIS_DB,
   tls: REDIS_USE_TLS ? {} : undefined,
   maxRetriesPerRequest: null,
+  retryStrategy: (times) => {
+    const delay = Math.min(times * 50, 2000);
+    consoleLog(`Redis connection retry attempt ${times}, waiting ${delay}ms`, 'info');
+    return delay;
+  },
+  enableReadyCheck: true,
+  lazyConnect: false,
 };
 
